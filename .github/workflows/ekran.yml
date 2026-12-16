@@ -3,7 +3,7 @@ name: Ekran
 on: workflow_dispatch
 jobs:
   ekran:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     defaults:
       run:
