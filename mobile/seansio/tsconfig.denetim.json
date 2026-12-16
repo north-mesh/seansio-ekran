@@ -1,0 +1,25 @@
+// Yalnız tip denetimi: ortak arayüzün paket tipleri bu uygulamanın node_modules’undan. Metro bunu OKUMAZ (tsconfig.json’daki
+// paths Metro’yu da yönlendirir; react @types’a gidip derleme kırılıyordu).
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@arayuz/*": [
+        "../shared/arayuz/*"
+      ],
+      "react-native": [
+        "./node_modules/react-native/types_generated/index.d.ts"
+      ],
+      "@expo/ui": [
+        "./node_modules/@expo/ui/build/universal/index.d.ts"
+      ],
+      "*": [
+        "./node_modules/@types/*",
+        "./node_modules/*"
+      ]
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "not": "App Store görüntüleri: Codemagic \"ekran\" akışı bu adresleri sırayla açıp çeker ve ASC görüntü setine yükler.",
+  "hesap": "seansio-inceleme-hesabi.txt",
+  "set": "4d48a70e-38ee-44cb-91af-ef236faa5f2d",
+  "yollar": [
+    "/",
+    "/takvim",
+    "/rehber",
+    "/kasa",
+    "/ayarlar"
+  ]
+}

@@ -1,0 +1,75 @@
+# Seansio mağaza/tanıtım görüntüleri: simülatörde örnek hesapla açar, sayfaları çeker, çıktıyı yükler (geçici depo).
+name: Ekran
+on: workflow_dispatch
+jobs:
+  ekran:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile/seansio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Swift yamasi
+        run: |
+          node <<'JS'
+          const fs = require('fs');
+          const f = 'node_modules/expo-modules-jsi/apple/Sources/ExpoModulesJSI/Runtime/Values/JavaScriptObject.swift';
+          if (!fs.existsSync(f)) process.exit(0);
+          let s = fs.readFileSync(f, 'utf8');
+          const eski = 'try encode(JavaScriptValue.Slot(slot), runtime)';
+          if (!s.includes(eski)) { console.log('yama gereksiz'); process.exit(0); }
+          s = s.replace('    try runtime._withUnsafeGuaranteedRef { runtime in\n      try JavaScriptActor.assumeIsolated {\n        ' + eski,
+            '    let slotAdresi = UInt(bitPattern: slot)\n    try runtime._withUnsafeGuaranteedRef { runtime in\n      try JavaScriptActor.assumeIsolated {\n        try encode(JavaScriptValue.Slot(UnsafeMutablePointer<facebook.jsi.Value>(bitPattern: slotAdresi)!), runtime)');
+          fs.writeFileSync(f, s); console.log('yama uygulandi');
+          JS
+      - name: Ornek hesap
+        env:
+          KOD: ${{ secrets.EKRAN_KOD }}
+          SIFRE: ${{ secrets.EKRAN_SIFRE }}
+        run: |
+          node -e "
+          const fs=require('fs');const a=require('../../ekran/ayar.json');
+          const v={kod:process.env.KOD,sifre:process.env.SIFRE,yollar:a.yollar};
+          fs.writeFileSync('src/cekirdek/ekranKipi.ts','export const EKRAN: { kod: string, sifre: string, yollar: string[] } = '+JSON.stringify(v)+'\n');
+          console.log('yollar',a.yollar.join(' '))"
+      - run: npx expo prebuild -p ios --clean
+        env:
+          CI: 1
+      - name: Derle
+        run: |
+          WS=$(ls -d ios/*.xcworkspace | head -1)
+          xcodebuild -workspace "$WS" -scheme "$(basename "$WS" .xcworkspace)" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO -quiet build > derleme.log 2>&1 || { grep -E "error:" derleme.log | head -40; exit 1; }
+      - name: Cek
+        run: |
+          set -x
+          AD=$(xcrun simctl list devices available | grep -o "iPhone 1[0-9] Pro Max" | tail -1)
+          U=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for v in d.values() for x in v if x['name']=='$AD'][-1])")
+          P=com.northmesh.seansio
+          xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
+          xcrun simctl spawn "$U" defaults write -g AppleLanguages -array tr-TR
+          xcrun simctl spawn "$U" defaults write -g AppleLocale tr_TR
+          xcrun simctl shutdown "$U"; xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b
+          xcrun simctl ui "$U" appearance light
+          xcrun simctl status_bar "$U" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4
+          xcrun simctl install "$U" "$(ls -d dd/Build/Products/Release-iphonesimulator/*.app | head -1)"
+          sleep 45
+          xcrun simctl launch "$U" $P; sleep 14
+          mkdir -p cikti; N=$(node -p "require('../../ekran/ayar.json').yollar.length")
+          for i in $(seq 1 $N); do xcrun simctl io "$U" screenshot "cikti/$i.png"; sleep 8; done
+          xcrun simctl ui "$U" appearance dark
+          xcrun simctl terminate "$U" $P; xcrun simctl launch "$U" $P; sleep 14
+          for i in $(seq 1 $N); do xcrun simctl io "$U" screenshot "cikti/koyu-$i.png"; sleep 8; done
+          sips -g pixelWidth -g pixelHeight cikti/1.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ekran
+          path: mobile/seansio/cikti
